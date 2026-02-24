@@ -149,6 +149,19 @@ extension CloudModelEditorController {
                 )
             }
 
+            guard key != .reasoningEffort else {
+                return UIMenu(
+                    title: String(localized: "Reasoning Budget"),
+                    image: UIImage(systemName: "gauge"),
+                    options: [.displayInline],
+                    children: [UIAction(
+                        title: String(localized: "Unavailable - Use Reasoning Effort instead"),
+                        image: UIImage(systemName: "xmark.circle"),
+                        attributes: [.disabled],
+                    ) { _ in }],
+                )
+            }
+
             let budgetActions = ReasoningBudgetPreset.allCases.map { preset in
                 UIAction(title: String(localized: preset.title)) { _ in
                     controller.updateValue { dictionary in
@@ -160,7 +173,7 @@ extension CloudModelEditorController {
                             value["max_tokens"] = preset.thinkingBudgetTokens
                             dictionary[key.rawValue] = value
                         case .reasoningEffort:
-                            dictionary["max_tokens"] = preset.thinkingBudgetTokens
+                            break // unreachable: guarded above
                         }
                     }
                 }
@@ -184,11 +197,14 @@ extension CloudModelEditorController {
 
                     let apply: () -> Void = {
                         controller.updateValue { dictionary in
-                            for existing in existingKeys where existing != .reasoning && existing != .reasoningEffort {
+                            // Re-derive from the live dictionary, not the tap-time snapshot,
+                            // to avoid stale state if the user edits between tap and confirm.
+                            let liveKeys = ReasoningParametersType.allCases.filter { dictionary.keys.contains($0.rawValue) }
+                            for existing in liveKeys where existing != .reasoning && existing != .reasoningEffort {
                                 dictionary.removeValue(forKey: existing.rawValue)
                             }
 
-                            if existingKeys.contains(.reasoningEffort) {
+                            if liveKeys.contains(.reasoningEffort) {
                                 dictionary.removeValue(forKey: ReasoningParametersType.reasoning.rawValue)
                                 dictionary[ReasoningParametersType.reasoningEffort.rawValue] = effort.rawValue
                             } else {
